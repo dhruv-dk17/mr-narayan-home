@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Residence</title>
+<meta name="description" content="Choose a window and step inside: eight apartments over four floors.">
+<meta name="theme-color" content="#c5cfda">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" as="image" imagesrcset="media/facade-1280.webp 1280w, media/facade-1920.webp 1920w, media/facade-2720.webp 2720w" imagesizes="(max-aspect-ratio: 23/20) 240vw, min(80vw, 1280px)">
+<link rel="preload" as="font" type="font/woff2" href="jost-3.710.woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="config.js">
+<link rel="modulepreload" href="media/manifest.js">
+<script type="module" src="app.js"></script>
+</head>
+<body data-view="building" class="boot">
+
+<div class="stage" id="stage">
+  <div class="frame" id="frame">
+    <div class="pictures">
+      <img class="facade" id="facade" src="media/facade-1920.webp" srcset="media/facade-1280.webp 1280w, media/facade-1920.webp 1920w, media/facade-2720.webp 2720w" sizes="(max-aspect-ratio: 23/20) 240vw, min(80vw, 1280px)" alt="The residence: a dark stone building with four floors of lit windows on a rainy street" draggable="false">
+      <video class="film" muted playsinline preload="auto" tabindex="-1" aria-hidden="true"></video>
+      <video class="film" muted playsinline preload="auto" tabindex="-1" aria-hidden="true"></video>
+      <img class="room" id="room" alt="" draggable="false">
+    </div>
+    <div class="windows" id="windows">
+      <svg viewBox="0 0 1600 900" preserveAspectRatio="none" aria-hidden="true">
+        <path class="veil" id="veil" fill-rule="evenodd"></path>
+        <path class="edge" id="edge"></path>
+        <g id="hits"></g>
+      </svg>
+      <div id="floorNumbers"></div>
+      <div class="tag" id="tag" aria-hidden="true"></div>
+    </div>
+  </div>
+  <div class="shade" aria-hidden="true"></div>
+  <div class="spots" id="spots"></div>
+</div>
+
+<header class="head">
+  <a class="brand" href="#/">
+    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 4h18M3 9.300h18M3 14.700h18M3 20h18M12 4v16"/></svg>
+    <span id="name">Residence</span>
+  </a>
+  <a class="contact" id="contact" hidden></a>
+</header>
+
+<main class="caption" id="caption">
+  <a class="back" id="back" href="#/" hidden></a>
+  <p class="eyebrow" id="eyebrow"></p>
+  <h1 id="title" tabindex="-1"></h1>
+  <p class="text" id="text"></p>
+  <dl class="facts" id="facts" hidden></dl>
+</main>
+
+<nav class="rooms" id="rooms" aria-label="Rooms" hidden></nav>
+<nav class="key" id="key" aria-label="Apartments"></nav>
+<div class="loading" id="loading" hidden></div>
+
+<noscript><p class="noscript">Please enable JavaScript to visit the residence.</p></noscript>
+</body>
+</html>

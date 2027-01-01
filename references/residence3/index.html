@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en" data-view="facade" data-place="facade" data-ink="day">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Residence, eight floors to explore</title>
+<meta name="description" content="Choose a floor and the building opens onto its plan, then view each room in 360°. Two bedrooms, a living room open to the kitchen, and a terrace.">
+<meta name="theme-color" content="#739acf">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="en">
+<meta property="og:title" content="Residence, eight floors to explore">
+<meta property="og:description" content="Choose a floor and the building opens onto its plan, then view each room in 360°.">
+<meta property="og:url" content="https://theresidence3.vercel.app/">
+<meta property="og:image" content="https://theresidence3.vercel.app/media/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" as="image" type="image/avif" fetchpriority="high"
+      imagesrcset="media/facade-1280.avif 1280w, media/facade-1920.avif 1920w, media/facade-2560.avif 2560w"
+      imagesizes="(min-aspect-ratio: 13/10) min(1120px, 78vw), min(1120px, 136vw)">
+<link rel="preload" as="image" href="media/air.webp">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500&display=swap"></noscript>
+<link rel="stylesheet" href="style.css">
+<script>
+document.documentElement.dataset.boot = ''; setTimeout(function () { delete document.documentElement.dataset.boot; }, 7000);
+if (location.protocol === 'file:') addEventListener('DOMContentLoaded', function () {   // opened straight from the disk: browsers block modules there
+  document.body.insertAdjacentHTML('beforeend', '<p class="nojs">This site cannot run when the file is opened directly. Open it from the project preview, or from its link once it is published.</p>');
+});
+</script>
+<script type="module" src="app.js"></script>
+</head>
+<body>
+
+<canvas class="air" id="air" width="96" height="54" aria-hidden="true"></canvas>
+
+<header class="head">
+  <a class="brand" href="#/">
+    <svg viewBox="0 0 26 24" width="26" height="24" aria-hidden="true"><path d="M2 6 7 3l17 4M2 13l9-4 13 5M2 20l14-3 8 3"/></svg>
+    <span id="name">Residence</span>
+  </a>
+  <a class="contact" id="contact" hidden></a>
+</header>
+
+<main>
+  <section class="caption" id="caption">
+    <a class="back" id="back" href="#/" hidden></a>
+    <h1 class="title" id="title" tabindex="-1">Eight floors. Choose yours.</h1>
+    <p class="text" id="text">The building opens onto the plan of the floor you choose.</p>
+    <dl class="facts" id="facts" hidden></dl>
+    <nav class="rooms" id="rooms" hidden></nav>
+    <p class="hint" id="hint" hidden></p>
+  </section>
+
+  <div class="stage" id="stage">
+    <div class="camera" id="camera">
+      <div class="plane" id="plane">
+        <video class="film" id="film" muted playsinline preload="none" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
+        <picture class="still still--facade" id="facade">
+          <source type="image/avif" sizes="(min-aspect-ratio: 13/10) min(1120px, 78vw), min(1120px, 136vw)"
+                  srcset="media/facade-1280.avif 1280w, media/facade-1920.avif 1920w, media/facade-2560.avif 2560w">
+          <img src="media/facade-1280.webp" sizes="(min-aspect-ratio: 13/10) min(1120px, 78vw), min(1120px, 136vw)"
+               srcset="media/facade-1280.webp 1280w, media/facade-1920.webp 1920w, media/facade-2560.webp 2560w"
+               width="1600" height="900" alt="The residence: eight floors of angular terraces edged with greenery" fetchpriority="high" draggable="false">
+        </picture>
+      </div>
+      <svg class="haze" id="haze" viewBox="0 0 1600 900" preserveAspectRatio="none" aria-hidden="true"><path fill-rule="evenodd"/><path class="edge"/></svg>
+    </div>
+
+    <div class="over over--facade" id="marks"></div>
+    <div class="over over--plan" id="pins"></div>
+
+    <div class="tour" id="tour"></div>
+
+    <div class="wait" id="wait" hidden><span id="waitText"></span><i id="waitBar"></i></div>
+  </div>
+
+  <nav class="floors" id="floors" aria-label="Floors">
+    <a href="#/floor-1">1</a><a href="#/floor-2">2</a><a href="#/floor-3">3</a><a href="#/floor-4">4</a>
+    <a href="#/floor-5">5</a><a href="#/floor-6">6</a><a href="#/floor-7">7</a><a href="#/floor-8">8</a>
+  </nav>
+</main>
+
+<p class="sr" id="say" aria-live="polite"></p>
+<noscript><p class="nojs">Turn on JavaScript to open the floors and view the rooms in 360°.</p></noscript>
+</body>
+</html>

@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Residence — Reverse-Engineered Archive</title>
+  <link rel="icon" href="references/residence5/icon.svg" type="image/svg+xml">
+  <style>
+    :root {
+      --bg: #0c0e13;
+      --surface: #13161e;
+      --border: rgba(235, 230, 221, 0.12);
+      --text: #ebe6dd;
+      --muted: rgba(235, 230, 221, 0.64);
+      --accent: #d9be94;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background: radial-gradient(1200px 700px at 80% -10%, rgba(217, 190, 148, 0.08), transparent 60%), var(--bg);
+      color: var(--text);
+      font-family: "Jost", "Manrope", system-ui, -apple-system, sans-serif;
+      padding: clamp(24px, 5vw, 64px);
+      display: grid;
+      place-items: center;
+    }
+    .wrap { width: min(1120px, 100%); }
+    header {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 24px;
+      margin-bottom: 32px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .eyebrow {
+      font-size: 11px;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+    h1 {
+      font-size: clamp(28px, 4vw, 44px);
+      font-weight: 300;
+      letter-spacing: -0.02em;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 14px;
+      max-width: 52ch;
+      line-height: 1.55;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 18px;
+    }
+    a.card {
+      text-decoration: none;
+      color: inherit;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: transform 240ms ease, border-color 240ms ease;
+    }
+    a.card:hover {
+      transform: translateY(-3px);
+      border-color: rgba(217, 190, 148, 0.45);
+    }
+    .thumb {
+      aspect-ratio: 16 / 9;
+      width: 100%;
+      object-fit: cover;
+      display: block;
+      background: #080a0d;
+    }
+    .meta { padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+    .num { font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--accent); }
+    .title { font-size: 19px; font-weight: 400; }
+    .desc { font-size: 13px; color: var(--muted); line-height: 1.5; flex: 1; }
+    .foot {
+      margin-top: 8px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .foot strong { color: var(--text); font-weight: 500; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <p class="eyebrow">Local 1:1 Mirror Archive</p>
+        <h1>The Residence — Five Experiences</h1>
+      </div>
+      <p class="sub">Complete local copies of all five architectural Residence web experiences with every stylesheet, script, font, floorplan, 360° panorama, and camera transition film.</p>
+    </header>
+
+    <div class="grid">
+      <a class="card" href="./mr-narayan/dist/" style="border-color: rgba(217, 190, 148, 0.55); grid-column: 1 / -1;">
+        <img class="thumb" src="./mr-narayan/public/media/facade.jpg" alt="Mr. Narayan Residence" style="aspect-ratio: 21 / 9;">
+        <div class="meta">
+          <span class="num">FEATURED · JD DESIGN · SURAT (29'-4" × 51'-8")</span>
+          <h2 class="title">Mr. Narayan — Five-Level Architectural Experience</h2>
+          <p class="desc">Custom build from MR.NARAYAN PRESENTATION LAYOUT.pdf combining Résidence editorial chapters, dual Main-Road & Back-Lane elevations, nocturnal window glow, Studio Obsidian CAD plates, SVG room polygons, and 360° room views.</p>
+          <div class="foot"><span>React + Three.js 360° + CAD Plates</span><strong>Launch Experience →</strong></div>
+        </div>
+      </a>
+
+      <a class="card" href="./references/residence1/">
+        <img class="thumb" src="./references/residence1/assets/facade/facade-1280.webp" alt="The Residence 1">
+        <div class="meta">
+          <span class="num">01 · the-residence1.vercel.app</span>
+          <h2 class="title">The Residence — Visite interactive</h2>
+          <p class="desc">Aerial cloud prologue, 5-level curved-corner façade, entry camera films, and interactive polygon room hotspots.</p>
+          <div class="foot"><span>Vanilla JS · SVG Hotspots</span><strong>Open →</strong></div>
+        </div>
+      </a>
+
+      <a class="card" href="./references/residence2/">
+        <img class="thumb" src="./references/residence2/media/facade.jpg" alt="Résidence 2">
+        <div class="meta">
+          <span class="num">02 · theresidence2.vercel.app</span>
+          <h2 class="title">Résidence — An architectural experience</h2>
+          <p class="desc">4-chapter editorial sequence (Overture, Façade, Level, Room) with React + Three.js 360° panorama viewer.</p>
+          <div class="foot"><span>React + Three.js Pano</span><strong>Open →</strong></div>
+        </div>
+      </a>
+
+      <a class="card" href="./references/residence3/">
+        <img class="thumb" src="./references/residence3/media/facade-1280.webp" alt="Residence 3">
+        <div class="meta">
+          <span class="num">03 · theresidence3.vercel.app</span>
+          <h2 class="title">Residence, eight floors to explore</h2>
+          <p class="desc">8-floor tower with dynamic ambient sky/ground extension canvas, 4 floorplan types, and custom WebGL2 Catmull-Rom 360° tour.</p>
+          <div class="foot"><span>WebGL2 Shader · 8 Floors</span><strong>Open →</strong></div>
+        </div>
+      </a>
+
+      <a class="card" href="./references/residence4/">
+        <img class="thumb" src="./references/residence4/media/facade-1500.webp" alt="Residence 4">
+        <div class="meta">
+          <span class="num">04 · theresidence4.vercel.app</span>
+          <h2 class="title">Residence (Nocturnal Torch)</h2>
+          <p class="desc">4-floor night-fall illumination shader mask with pointer torch halo, 3D floorplan, and AV1/H.264 transition clips.</p>
+          <div class="foot"><span>Nocturnal Illumination · 4 Floors</span><strong>Open →</strong></div>
+        </div>
+      </a>
+
+      <a class="card" href="./references/residence5/">
+        <img class="thumb" src="./references/residence5/media/facade-1280.webp" alt="Residence 5">
+        <div class="meta">
+          <span class="num">05 · theresidence5.vercel.app</span>
+          <h2 class="title">Residence (Four floors · Eight apartments)</h2>
+          <p class="desc">8 apartments across 4 floors with dual-connection Range streaming, window veil highlights, and room-to-room films.</p>
+          <div class="foot"><span>Dual-Lane Streaming · 8 Apts</span><strong>Open →</strong></div>
+        </div>
+      </a>
+    </div>
+  </div>
+</body>
+</html>

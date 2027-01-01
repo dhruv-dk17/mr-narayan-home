@@ -1,0 +1,877 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<script type="importmap">
+{
+  "imports": {
+    "three": "/mr-narayan/node_modules/three/build/three.module.js",
+    "three/addons/": "/mr-narayan/node_modules/three/examples/jsm/"
+  }
+}
+</script>
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #0e1117; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<script type="module">
+import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+
+const W = window.innerWidth, H = window.innerHeight;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, powerPreference: "high-performance" });
+renderer.setPixelRatio(1);
+renderer.setSize(W, H, false);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.04;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0e1117);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.45;
+
+const camera = new THREE.PerspectiveCamera(24, W / H, 1, 500);
+
+// --- Procedural Architectural Textures ---
+function makeTex(w, h, fn) {
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  fn(c.getContext("2d"), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+const oakMap = makeTex(1024, 1024, (ctx, w, h) => {
+  ctx.fillStyle = "#cbb28d";
+  ctx.fillRect(0, 0, w, h);
+  const rows = 18, ph = h / rows;
+  for (let r = 0; r < rows; r++) {
+    const off = (r % 3) * 190;
+    for (let x = -256; x < w + 256; x += 360) {
+      const s = 194 + ((r * 41 + x) % 20) - 10;
+      ctx.fillStyle = `rgb(${s + 12}, ${s - 8}, ${s - 40})`;
+      ctx.fillRect(x + off, r * ph + 1, 358, ph - 2);
+      ctx.strokeStyle = "rgba(95,72,46,0.12)";
+      ctx.lineWidth = 1;
+      for (let g = 0; g < 5; g++) {
+        ctx.beginPath();
+        ctx.moveTo(x + off, r * ph + (g + 1) * (ph / 6));
+        ctx.lineTo(x + off + 356, r * ph + (g + 1) * (ph / 6) + (g % 2 ? 1.5 : -1.5));
+        ctx.stroke();
+      }
+      ctx.strokeStyle = "rgba(75,58,40,0.22)";
+      ctx.strokeRect(x + off + 0.5, r * ph + 0.5, 358, ph - 1);
+    }
+  }
+});
+oakMap.repeat.set(3.2, 5.4);
+
+const plasterMap = makeTex(512, 512, (ctx, w, h) => {
+  ctx.fillStyle = "#e7dfd3";
+  ctx.fillRect(0, 0, w, h);
+  for (let i = 0; i < 8000; i++) {
+    const x = ((Math.sin(i * 12.9898) * 43758.5453) % 1 + 1) % 1 * w;
+    const y = ((Math.sin(i * 78.233) * 43758.5453) % 1 + 1) % 1 * h;
+    ctx.fillStyle = i % 2 ? "rgba(255,252,245,0.14)" : "rgba(160,148,132,0.09)";
+    ctx.fillRect(x, y, 4, 2);
+  }
+});
+plasterMap.repeat.set(2, 2);
+
+const tileMap = makeTex(512, 512, (ctx, w, h) => {
+  ctx.fillStyle = "#484d54";
+  ctx.fillRect(0, 0, w, h);
+  const s = 64;
+  for (let y = 0; y < h; y += s) for (let x = 0; x < w; x += s) {
+    const d = ((x * 13 + y * 29) % 10) - 5;
+    ctx.fillStyle = `rgb(${74 + d}, ${78 + d}, ${84 + d})`;
+    ctx.fillRect(x + 1, y + 1, s - 2, s - 2);
+  }
+});
+tileMap.repeat.set(4, 7);
+
+const wetTileMap = makeTex(512, 512, (ctx, w, h) => {
+  ctx.fillStyle = "#ddd6ca";
+  ctx.fillRect(0, 0, w, h);
+  const s = 64;
+  for (let y = 0; y < h; y += s) for (let x = 0; x < w; x += s) {
+    const d = ((x * 7 + y * 17) % 8) - 4;
+    ctx.fillStyle = `rgb(${220 + d}, ${214 + d}, ${202 + d})`;
+    ctx.fillRect(x + 1, y + 1, s - 2, s - 2);
+  }
+});
+wetTileMap.repeat.set(3, 5);
+
+const MAT = {
+  wallSide: new THREE.MeshStandardMaterial({ map: plasterMap, roughness: 0.86, metalness: 0.01, color: 0xe6ddd0 }),
+  wallCut: new THREE.MeshStandardMaterial({ color: 0xf4eee4, roughness: 0.72, metalness: 0.0 }),
+  darkWall: new THREE.MeshStandardMaterial({ color: 0x22252c, roughness: 0.84, metalness: 0.06 }),
+  oak: new THREE.MeshPhysicalMaterial({ map: oakMap, roughness: 0.44, metalness: 0.02, clearcoat: 0.16, clearcoatRoughness: 0.45 }),
+  basalt: new THREE.MeshStandardMaterial({ map: tileMap, roughness: 0.74, metalness: 0.06 }),
+  wetTile: new THREE.MeshStandardMaterial({ map: wetTileMap, roughness: 0.34, metalness: 0.04 }),
+  slabEdge: new THREE.MeshStandardMaterial({ color: 0xd4cbbd, roughness: 0.8 }),
+  walnut: new THREE.MeshStandardMaterial({ color: 0x9b7b59, roughness: 0.48, metalness: 0.03 }),
+  oakFurn: new THREE.MeshStandardMaterial({ color: 0xc2a885, roughness: 0.52, metalness: 0.02 }),
+  bronze: new THREE.MeshStandardMaterial({ color: 0x25282e, roughness: 0.36, metalness: 0.74 }),
+  brass: new THREE.MeshStandardMaterial({ color: 0xd5b78a, roughness: 0.3, metalness: 0.85 }),
+  fabric: new THREE.MeshStandardMaterial({ color: 0xe5dfd5, roughness: 0.94, metalness: 0.0 }),
+  fabricWarm: new THREE.MeshStandardMaterial({ color: 0xc7bba8, roughness: 0.92, metalness: 0.0 }),
+  rug: new THREE.MeshStandardMaterial({ color: 0x9e9589, roughness: 0.98, metalness: 0.0 }),
+  leatherDark: new THREE.MeshStandardMaterial({ color: 0x3b312b, roughness: 0.5, metalness: 0.06 }),
+  quartz: new THREE.MeshPhysicalMaterial({ color: 0xf1ece3, roughness: 0.24, clearcoat: 0.36 }),
+  glass: new THREE.MeshPhysicalMaterial({ color: 0x9cbdd6, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.32, reflectivity: 0.92 }),
+  tvScreen: new THREE.MeshPhysicalMaterial({ color: 0x101318, roughness: 0.12, metalness: 0.2, clearcoat: 0.9 }),
+  glowWarm: new THREE.MeshStandardMaterial({ color: 0xfff0d4, emissive: 0xffc67c, emissiveIntensity: 1.65, roughness: 0.25 }),
+  glowScreen: new THREE.MeshStandardMaterial({ color: 0x161b24, emissive: 0x2a3b54, emissiveIntensity: 0.65, roughness: 0.25 }),
+  leaf: new THREE.MeshStandardMaterial({ color: 0x43563d, roughness: 0.82 }),
+  leafLight: new THREE.MeshStandardMaterial({ color: 0x5d7251, roughness: 0.78 }),
+  carDark: new THREE.MeshPhysicalMaterial({ color: 0x1b212a, roughness: 0.16, metalness: 0.6, clearcoat: 0.9 }),
+  carSilver: new THREE.MeshPhysicalMaterial({ color: 0xc2c7cf, roughness: 0.18, metalness: 0.7, clearcoat: 0.85 }),
+};
+
+// Volumetric cloud & shadow floor matching residence2 nebula backdrop
+const mistGeo = new THREE.PlaneGeometry(360, 360);
+const mistMat = new THREE.ShaderMaterial({
+  transparent: false,
+  toneMapped: false,
+  vertexShader: `varying vec3 vW; void main(){ vec4 wp = modelMatrix * vec4(position, 1.0); vW = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
+  fragmentShader: `
+    varying vec3 vW;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+    float noise(vec2 p){
+      vec2 i = floor(p), f = fract(p);
+      vec2 u = f*f*(3.0-2.0*f);
+      return mix(mix(hash(i), hash(i+vec2(1.,0.)), u.x), mix(hash(i+vec2(0.,1.)), hash(i+vec2(1.,1.)), u.x), u.y);
+    }
+    float fbm(vec2 p){
+      float v = 0.0, a = 0.5;
+      for(int i=0;i<5;i++){ v += a*noise(p); p *= 2.02; a *= 0.5; }
+      return v;
+    }
+    void main(){
+      vec2 p = (vW.xz - vec2(2.0, 0.0)) / vec2(54.0, 62.0);
+      float rad = exp(-dot(p, p) * 1.45);
+      float n = fbm(vW.xz * 0.045 + vec2(1.2, 2.7));
+      float cloud = smoothstep(0.20, 0.76, n) * rad;
+      vec3 base = pow(vec3(14.0, 17.0, 23.0) / 255.0, vec3(2.2));
+      vec3 mist = pow(vec3(54.0, 76.0, 108.0) / 255.0, vec3(2.2));
+      vec3 col = mix(base, mist, cloud * 0.94);
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `,
+});
+const mistPlane = new THREE.Mesh(mistGeo, mistMat);
+mistPlane.rotation.x = -Math.PI / 2;
+mistPlane.position.set(2, -1.05, 0);
+scene.add(mistPlane);
+
+const shadowCatcher = new THREE.Mesh(new THREE.PlaneGeometry(320, 320), new THREE.ShadowMaterial({ opacity: 0.62 }));
+shadowCatcher.rotation.x = -Math.PI / 2;
+shadowCatcher.position.set(2, -1.02, 0);
+shadowCatcher.receiveShadow = true;
+scene.add(shadowCatcher);
+
+// Key directional light angled across the floorplate to project realistic window mullion shadows onto the mist
+const hemi = new THREE.HemisphereLight(0xaec4e8, 0x3b3126, 0.82);
+scene.add(hemi);
+
+const key = new THREE.DirectionalLight(0xffe9cf, 2.35);
+key.position.set(-46, 56, -26);
+key.castShadow = true;
+key.shadow.mapSize.set(4096, 4096);
+key.shadow.camera.left = -46; key.shadow.camera.right = 46;
+key.shadow.camera.top = 46; key.shadow.camera.bottom = -46;
+key.shadow.camera.near = 10; key.shadow.camera.far = 160;
+key.shadow.bias = -0.0002;
+key.shadow.normalBias = 0.025;
+scene.add(key);
+
+const rim = new THREE.DirectionalLight(0x88b0e6, 0.72);
+rim.position.set(38, 28, 34);
+scene.add(rim);
+
+// Post-processing pipeline with GTAO + subtle Bloom
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const gtaoPass = new GTAOPass(scene, camera, W, H);
+gtaoPass.output = GTAOPass.OUTPUT.Default;
+gtaoPass.updateGtaoMaterial({ radius: 1.6, distanceExponent: 1.5, thickness: 1.0, scale: 1.25, samples: 16 });
+composer.addPass(gtaoPass);
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(W, H), 0.14, 0.55, 0.88);
+composer.addPass(bloomPass);
+composer.addPass(new OutputPass());
+
+// Builders using RoundedBoxGeometry for true chamfered furniture
+function rbox(parent, w, h, d, x, y, z, mat, rad = 0.1, cast = true, receive = true) {
+  const geo = rad > 0.01 ? new RoundedBoxGeometry(w, h, d, 3, Math.min(rad, w * 0.4, h * 0.4, d * 0.4)) : new THREE.BoxGeometry(w, h, d);
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  m.castShadow = cast;
+  m.receiveShadow = receive;
+  parent.add(m);
+  return m;
+}
+function box(parent, w, h, d, x, y, z, mat, cast = true, receive = true) {
+  return rbox(parent, w, h, d, x, y, z, mat, 0, cast, receive);
+}
+function wallSeg(parent, x1, z1, x2, z2, h = 6.8, thick = 0.56, mat = MAT.wallSide) {
+  const dx = x2 - x1, dz = z2 - z1, len = Math.hypot(dx, dz);
+  if (len < 0.05) return;
+  const g = new THREE.Group();
+  g.position.set((x1 + x2) / 2, 0, (z1 + z2) / 2);
+  g.rotation.y = -Math.atan2(dz, dx);
+  box(g, len, h - 0.14, thick, 0, (h - 0.14) / 2, 0, mat, true, true);
+  box(g, len + 0.02, 0.14, thick + 0.02, 0, h - 0.07, 0, MAT.wallCut, false, true);
+  parent.add(g);
+}
+function ajarDoor(parent, x, z, rotY = 0, swing = 0.55) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = rotY;
+  box(g, 0.22, 6.6, 0.62, -1.5, 3.3, 0, MAT.walnut);
+  box(g, 0.22, 6.6, 0.62, 1.5, 3.3, 0, MAT.walnut);
+  const leaf = new THREE.Group();
+  leaf.position.set(-1.38, 0, 0);
+  leaf.rotation.y = swing;
+  rbox(leaf, 2.75, 6.45, 0.16, 1.38, 3.22, 0, MAT.oakFurn, 0.03);
+  g.add(leaf);
+  parent.add(g);
+}
+function glassRail(parent, x1, z1, x2, z2, h = 3.1) {
+  const dx = x2 - x1, dz = z2 - z1, len = Math.hypot(dx, dz);
+  const g = new THREE.Group();
+  g.position.set((x1 + x2) / 2, 0, (z1 + z2) / 2);
+  g.rotation.y = -Math.atan2(dz, dx);
+  box(g, len, h, 0.1, 0, h / 2, 0, MAT.glass, false, false);
+  box(g, len + 0.08, 0.12, 0.16, 0, h, 0, MAT.bronze, true, false);
+  const n = Math.max(2, Math.round(len / 4.2));
+  for (let i = 0; i <= n; i++) box(g, 0.1, h, 0.14, -len / 2 + (len * i) / n, h / 2, 0, MAT.bronze, true, false);
+  parent.add(g);
+}
+function sliderDoors(parent, x1, z1, x2, z2, h = 6.2) {
+  const dx = x2 - x1, dz = z2 - z1, len = Math.hypot(dx, dz);
+  const g = new THREE.Group();
+  g.position.set((x1 + x2) / 2, 0, (z1 + z2) / 2);
+  g.rotation.y = -Math.atan2(dz, dx);
+  box(g, len, 0.18, 0.36, 0, 0.09, 0, MAT.bronze, true, true);
+  box(g, len, h, 0.1, 0, h / 2, 0, MAT.glass, false, false);
+  const panels = Math.max(2, Math.round(len / 4.0));
+  for (let i = 0; i <= panels; i++) box(g, 0.14, h, 0.22, -len / 2 + (len * i) / panels, h / 2, 0, MAT.bronze, true, false);
+  parent.add(g);
+}
+function addBed(parent, x, z, rotY = 0, king = true) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = rotY;
+  const bw = king ? 6.0 : 5.2, bl = 6.6;
+  rbox(g, bw + 1.2, 3.3, 0.3, 0, 1.65, -bl / 2 - 0.14, MAT.oakFurn, 0.06);
+  rbox(g, bw + 0.3, 0.75, bl, 0, 0.38, 0, MAT.oakFurn, 0.06);
+  rbox(g, bw, 0.65, bl - 0.3, 0, 1.05, 0.04, MAT.fabric, 0.18);
+  rbox(g, bw + 0.14, 0.28, bl * 0.6, 0, 1.38, bl * 0.16, MAT.fabricWarm, 0.12);
+  rbox(g, bw * 0.4, 0.32, 1.35, -bw * 0.23, 1.5, -bl / 2 + 0.95, MAT.fabric, 0.12);
+  rbox(g, bw * 0.4, 0.32, 1.35, bw * 0.23, 1.5, -bl / 2 + 0.95, MAT.fabric, 0.12);
+  for (const s of [-1, 1]) {
+    rbox(g, 1.35, 1.3, 1.35, s * (bw / 2 + 0.95), 0.65, -bl / 2 + 0.7, MAT.oakFurn, 0.05);
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 12), MAT.glowWarm);
+    orb.position.set(s * (bw / 2 + 0.95), 1.62, -bl / 2 + 0.7);
+    g.add(orb);
+  }
+  const p = new THREE.PointLight(0xffcb8c, 3.2, 14, 1.8);
+  p.position.set(0, 2.5, 0);
+  g.add(p);
+  parent.add(g);
+}
+function addSofaL(parent, x, z, rotY = 0) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = rotY;
+  rbox(g, 10.6, 0.07, 8.6, 0.8, 0.04, 0.6, MAT.rug, 0.02, false, true);
+  // Chamfered L-sofa seats & backrests
+  rbox(g, 9.0, 0.85, 3.1, 0, 0.45, -2.1, MAT.fabric, 0.18);
+  rbox(g, 9.0, 1.85, 0.65, 0, 1.0, -3.4, MAT.fabric, 0.16);
+  rbox(g, 3.2, 0.85, 6.4, -2.9, 0.45, -0.45, MAT.fabric, 0.18);
+  rbox(g, 0.65, 1.85, 6.4, -4.2, 1.0, -0.45, MAT.fabric, 0.16);
+  for (let i = -2.8; i <= 2.8; i += 1.9) rbox(g, 1.35, 0.95, 0.45, i, 1.2, -2.8, MAT.fabricWarm, 0.14);
+  // Coffee table + decor
+  rbox(g, 3.8, 0.78, 2.5, 1.3, 0.4, 1.4, MAT.quartz, 0.1);
+  rbox(g, 1.1, 0.25, 0.8, 0.8, 0.9, 1.3, MAT.walnut, 0.03);
+  const p = new THREE.PointLight(0xffcb8c, 3.8, 16, 1.7);
+  p.position.set(0.6, 3.8, 0.6);
+  g.add(p);
+  parent.add(g);
+}
+function addDining(parent, x, z, rotY = 0) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = rotY;
+  rbox(g, 5.8, 0.22, 3.1, 0, 2.35, 0, MAT.quartz, 0.08);
+  rbox(g, 1.3, 2.25, 1.3, -1.55, 1.12, 0, MAT.oakFurn, 0.06);
+  rbox(g, 1.3, 2.25, 1.3, 1.55, 1.12, 0, MAT.oakFurn, 0.06);
+  for (const sx of [-1.5, 1.5]) for (const sz of [-2.0, 2.0]) {
+    rbox(g, 1.35, 0.18, 1.35, sx, 1.4, sz, MAT.oakFurn, 0.06);
+    rbox(g, 1.35, 1.15, 0.18, sx, 2.05, sz + (sz > 0 ? 0.58 : -0.58), MAT.oakFurn, 0.06);
+  }
+  parent.add(g);
+}
+function addBotanical(parent, x, y, z, scale = 1, tall = true) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  g.scale.setScalar(scale);
+  rbox(g, 1.4, 1.15, 1.4, 0, 0.58, 0, MAT.slabEdge, 0.12);
+  if (tall) {
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 2.9, 8), MAT.walnut);
+    t.position.y = 1.9; t.castShadow = true; g.add(t);
+  }
+  const baseY = tall ? 3.2 : 1.35;
+  const leafGeo = new THREE.BoxGeometry(0.45, 0.05, 0.22);
+  for (let i = 0; i < 48; i++) {
+    const a = i * 2.39996;
+    const rad = ((i % 7) / 7) * (tall ? 1.25 : 0.85) + 0.15;
+    const m = new THREE.Mesh(leafGeo, i % 3 ? MAT.leaf : MAT.leafLight);
+    m.position.set(Math.cos(a) * rad, baseY + ((i % 5) - 2) * 0.26, Math.sin(a) * rad);
+    m.rotation.set(((i % 4) - 1.5) * 0.45, a, ((i % 3) - 1) * 0.35);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    g.add(m);
+  }
+  parent.add(g);
+}
+function addPlanterBar(parent, x1, z1, x2, z2, y = 0) {
+  const dx = x2 - x1, dz = z2 - z1, len = Math.hypot(dx, dz);
+  const g = new THREE.Group();
+  g.position.set((x1 + x2) / 2, y, (z1 + z2) / 2);
+  g.rotation.y = -Math.atan2(dz, dx);
+  rbox(g, len, 1.0, 0.95, 0, 0.5, 0, MAT.slabEdge, 0.08);
+  const leafGeo = new THREE.BoxGeometry(0.44, 0.05, 0.22);
+  const n = Math.max(24, Math.round(len * 6));
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(leafGeo, i % 2 ? MAT.leaf : MAT.leafLight);
+    m.position.set(-len / 2 + 0.4 + ((i * 0.618 % 1) * (len - 0.8)), 1.08 + (i % 4) * 0.14, ((i % 5) - 2) * 0.18);
+    m.rotation.set(((i % 3) - 1) * 0.4, i * 1.1, ((i % 4) - 1.5) * 0.3);
+    m.castShadow = true;
+    g.add(m);
+  }
+  parent.add(g);
+}
+function addCar(parent, x, z, mat) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  rbox(g, 5.5, 1.3, 13.0, 0, 1.15, 0, mat, 0.42);
+  rbox(g, 4.6, 1.25, 6.6, 0, 2.32, 0.5, mat, 0.48);
+  rbox(g, 4.4, 0.88, 5.9, 0, 2.32, 0.5, MAT.tvScreen, 0.28);
+  for (const wx of [-2.7, 2.7]) for (const wz of [-3.9, 3.9]) {
+    const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.5, 18), MAT.bronze);
+    wh.rotation.z = Math.PI / 2; wh.position.set(wx, 0.95, wz); g.add(wh);
+  }
+  box(g, 1.4, 0.16, 0.1, -1.8, 1.32, 6.52, MAT.glowWarm, false, false);
+  box(g, 1.4, 0.16, 0.1, 1.8, 1.32, 6.52, MAT.glowWarm, false, false);
+  parent.add(g);
+}
+function addStair(parent, x, z, steps = 12, len = 11.5, width = 4.6, rise = 6.8) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  for (let i = 0; i < steps; i++) {
+    const t = i / steps;
+    rbox(g, width, 0.32, len / steps + 0.08, 0, 0.32 + t * (rise - 0.5), -len / 2 + t * len, MAT.oak, 0.04);
+  }
+  parent.add(g);
+}
+function addSpiralStair(parent, x, z, r = 2.5, h = 7.6) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  const col = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, h, 14), MAT.bronze);
+  col.position.y = h / 2; col.castShadow = true; g.add(col);
+  for (let i = 0; i < 14; i++) {
+    const t = new THREE.Group();
+    t.position.y = 0.45 + (i / 14) * (h - 0.8);
+    t.rotation.y = (i / 14) * Math.PI * 1.9;
+    rbox(t, r, 0.16, 0.85, r / 2, 0, 0, MAT.oak, 0.03);
+    g.add(t);
+  }
+  parent.add(g);
+}
+
+function projectSpots(spots3D) {
+  const out = {};
+  for (const [id, pts] of Object.entries(spots3D)) {
+    const poly = pts.map(([wx, wy, wz]) => {
+      const v = new THREE.Vector3(wx, wy, wz).project(camera);
+      return [+(0.5 + v.x * 0.5).toFixed(4), +(0.5 - v.y * 0.5).toFixed(4)];
+    });
+    const cx = poly.reduce((s, p) => s + p[0], 0) / poly.length;
+    const cy = poly.reduce((s, p) => s + p[1], 0) / poly.length;
+    out[id] = { poly, c: [+cx.toFixed(4), +cy.toFixed(4)] };
+  }
+  return out;
+}
+
+let activeGroup = new THREE.Group();
+scene.add(activeGroup);
+
+function buildLevel(id) {
+  scene.remove(activeGroup);
+  activeGroup = new THREE.Group();
+  scene.add(activeGroup);
+  const g = activeGroup;
+  const spots = {};
+
+  if (id === "g") {
+    box(g, 29.4, 0.9, 51.7, 0, -0.45, 0, MAT.slabEdge);
+    box(g, 24.7, 0.12, 46.1, 2.3, 0.02, -0.1, MAT.basalt, false, true);
+    box(g, 4.6, 0.14, 51.7, -12.35, 0.02, 0, MAT.leaf, false, true);
+    for (let z = -22; z <= 22; z += 8.5) addBotanical(g, -12.4, 0, z, 0.72, true);
+    box(g, 24.7, 0.5, 5.6, 2.3, 0.25, -23.0, MAT.wetTile, false, true);
+
+    wallSeg(g, -10.0, -20.2, 14.4, -20.2, 6.8);
+    wallSeg(g, -10.0, -20.2, -10.0, 25.4, 6.8);
+    wallSeg(g, 14.4, -20.2, 14.4, 25.4, 6.8);
+    wallSeg(g, 1.9, -20.2, 1.9, -3.4, 6.8);
+    wallSeg(g, -10.0, -3.4, -5.0, -3.4, 6.8);
+    wallSeg(g, -1.6, -3.4, 5.0, -3.4, 6.8);
+    wallSeg(g, 8.2, -3.4, 14.4, -3.4, 6.8);
+    sliderDoors(g, -9.2, -20.2, 1.2, -20.2, 6.0);
+    sliderDoors(g, 2.6, -20.2, 13.6, -20.2, 6.0);
+    box(g, 24.0, 0.14, 16.6, 2.2, 0.08, -11.8, MAT.oak, false, true);
+    for (const sx of [-4.2, 7.8]) {
+      rbox(g, 5.0, 2.7, 1.7, sx, 1.35, -12.0, MAT.oakFurn, 0.06);
+      rbox(g, 5.0, 0.18, 1.7, sx, 2.8, -12.0, MAT.quartz, 0.05);
+      const l = new THREE.PointLight(0xffcf94, 4.0, 16, 1.7); l.position.set(sx, 5.0, -11.5); g.add(l);
+    }
+
+    addCar(g, -4.5, 8.2, MAT.carDark);
+    addCar(g, 2.8, 8.2, MAT.carSilver);
+    box(g, 17.5, 1.8, 0.3, -1.2, 5.5, 25.3, MAT.bronze);
+
+    wallSeg(g, 9.1, -3.4, 9.1, 12.2, 6.8);
+    wallSeg(g, 9.1, 1.6, 14.4, 1.6, 6.8);
+    wallSeg(g, 9.1, 6.6, 14.4, 6.6, 6.8);
+    wallSeg(g, 9.1, 12.0, 14.4, 12.0, 6.8);
+    rbox(g, 4.5, 6.2, 4.1, 11.75, 3.1, -0.9, MAT.oakFurn, 0.08);
+    box(g, 4.4, 0.14, 4.4, 11.75, 0.1, 9.3, MAT.wetTile, false, true);
+    addStair(g, 11.75, 18.6, 12, 12.0, 4.6, 6.5);
+
+    spots["otta"] = [[-10, 0.5, -25.8], [14.4, 0.5, -25.8], [14.4, 0.5, -20.2], [-10, 0.5, -20.2]];
+    spots["shop-1"] = [[-10, 0.5, -20.2], [1.9, 0.5, -20.2], [1.9, 0.5, -3.4], [-10, 0.5, -3.4]];
+    spots["shop-2"] = [[1.9, 0.5, -20.2], [14.4, 0.5, -20.2], [14.4, 0.5, -3.4], [1.9, 0.5, -3.4]];
+    spots["parking"] = [[-10, 0.5, -3.4], [9.1, 0.5, -3.4], [9.1, 0.5, 25.0], [-10, 0.5, 25.0]];
+    spots["foyer"] = [[9.1, 0.5, -3.4], [14.4, 0.5, -3.4], [14.4, 0.5, 25.0], [9.1, 0.5, 25.0]];
+  }
+
+  if (id === "r1") {
+    box(g, 24.8, 0.9, 47.6, 2.2, -0.45, 0.4, MAT.slabEdge);
+    box(g, 24.0, 0.12, 36.2, 2.2, 0.02, -0.1, MAT.oak, false, true);
+    box(g, 19.2, 0.12, 4.8, -0.2, 0.02, 21.4, MAT.basalt, false, true);
+    box(g, 14.0, 0.12, 5.6, -2.8, 0.02, -20.4, MAT.wetTile, false, true);
+
+    wallSeg(g, -9.8, -23.2, -9.8, -11.5, 6.8);
+    wallSeg(g, -9.8, -11.5, -9.8, -3.5, 3.2); // recessed dining window sill
+    sliderDoors(g, -9.8, -11.5, -9.8, -3.5, 6.2);
+    wallSeg(g, -9.8, -3.5, -9.8, 5.5, 6.8);
+    wallSeg(g, -9.8, 5.5, -9.8, 14.5, 2.6); // living room architectural window sill
+    sliderDoors(g, -9.8, 5.5, -9.8, 14.5, 6.2);
+    wallSeg(g, -9.8, 14.5, -9.8, 18.6, 6.8);
+    wallSeg(g, 14.4, -23.2, 14.4, 23.6, 6.8);
+    wallSeg(g, -9.8, -23.2, 14.4, -23.2, 3.6);
+    for (let x = -8.8; x <= 3.0; x += 0.95) box(g, 0.16, 6.6, 0.3, x, 3.3, -23.1, MAT.walnut);
+    // Wet Core + Guest Bedroom
+    wallSeg(g, -4.6, -23.2, -4.6, -11.5, 6.8);
+    wallSeg(g, -9.8, -17.4, -4.6, -17.4, 6.8);
+    wallSeg(g, -9.8, -11.5, -4.6, -11.5, 6.8);
+    rbox(g, 3.6, 2.6, 1.4, -7.2, 1.3, -16.4, MAT.oakFurn, 0.05);
+    rbox(g, 3.6, 0.18, 1.4, -7.2, 2.65, -16.4, MAT.quartz, 0.04);
+
+    wallSeg(g, 4.0, -17.4, 14.4, -17.4, 6.8);
+    wallSeg(g, 4.0, -17.4, 4.0, -5.0, 6.8);
+    wallSeg(g, 6.8, -5.0, 14.4, -5.0, 6.8);
+    ajarDoor(g, 5.4, -5.0, 0, -0.6);
+    addBed(g, 9.6, -11.4, -Math.PI / 2, false);
+    rbox(g, 1.7, 6.4, 9.2, 13.3, 3.2, -11.2, MAT.oakFurn, 0.05);
+
+    // Pooja + Kitchen & Dining
+    wallSeg(g, 4.0, -5.0, 9.1, -5.0, 6.8);
+    wallSeg(g, 4.0, -5.0, 4.0, 0.2, 6.8);
+    wallSeg(g, 4.0, 0.2, 6.0, 0.2, 6.8);
+    rbox(g, 2.2, 5.4, 1.2, 6.6, 2.7, -4.1, MAT.oakFurn, 0.05);
+    box(g, 1.1, 0.65, 0.6, 6.6, 2.8, -3.5, MAT.glowWarm);
+
+    rbox(g, 2.3, 2.9, 11.2, -8.3, 1.45, -5.2, MAT.quartz, 0.06);
+    box(g, 1.5, 0.08, 2.4, -8.1, 2.92, -4.5, MAT.tvScreen); // induction hob
+    box(g, 1.3, 0.08, 1.7, -8.1, 2.92, -8.0, MAT.bronze); // undermount sink
+    rbox(g, 5.2, 6.4, 2.1, -6.9, 3.2, -10.2, MAT.oakFurn, 0.06);
+    rbox(g, 6.2, 2.9, 2.3, -4.5, 1.45, 0.2, MAT.quartz, 0.06);
+    for (const bx of [-6.0, -4.4, -2.8]) {
+      const st = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 2.0, 12), MAT.walnut);
+      st.position.set(bx, 1.0, 1.9); st.castShadow = true; g.add(st);
+    }
+    addDining(g, -0.5, -8.2, Math.PI / 2);
+
+    // Living Room (NO bulky wall in middle — sleek TV credenza against east stair core!)
+    wallSeg(g, 9.1, 0.2, 9.1, 18.6, 6.8);
+    rbox(g, 4.5, 6.2, 4.1, 11.75, 3.1, 2.4, MAT.oakFurn, 0.08);
+    addStair(g, 11.75, 13.8, 13, 10.2, 4.6, 6.8);
+    sliderDoors(g, -9.4, 18.6, 9.0, 18.6, 6.2);
+    addSofaL(g, -3.4, 9.4, 0);
+    // Thin architectural walnut TV panel flush against x=+8.4
+    rbox(g, 0.9, 1.35, 8.2, 8.2, 0.68, 9.4, MAT.oakFurn, 0.05);
+    box(g, 0.14, 3.2, 5.6, 8.5, 3.2, 9.4, MAT.tvScreen);
+    box(g, 0.08, 3.0, 5.4, 8.65, 3.2, 9.4, MAT.glowWarm);
+
+    glassRail(g, -9.8, 23.6, 9.2, 23.6, 3.1);
+    glassRail(g, -9.8, 18.6, -9.8, 23.6, 3.1);
+    addPlanterBar(g, -9.2, 23.0, 3.8, 23.0, 0);
+    addBotanical(g, -7.8, 0, 21.6, 1.0, true);
+    rbox(g, 2.4, 1.2, 2.2, 6.6, 0.6, 21.2, MAT.fabricWarm, 0.22);
+
+    spots["wash"] = [[-9.8, 0.5, -23.2], [14.4, 0.5, -23.2], [14.4, 0.5, -17.4], [-9.8, 0.5, -17.4]];
+    spots["bedroom-1"] = [[4.0, 0.5, -17.4], [14.4, 0.5, -17.4], [14.4, 0.5, -5.0], [4.0, 0.5, -5.0]];
+    spots["kitchen"] = [[-9.8, 0.5, -11.5], [4.0, 0.5, -11.5], [4.0, 0.5, 1.0], [-9.8, 0.5, 1.0]];
+    spots["pooja"] = [[4.0, 0.5, -5.0], [9.1, 0.5, -5.0], [9.1, 0.5, 0.2], [4.0, 0.5, 0.2]];
+    spots["living"] = [[-9.8, 0.5, 1.2], [8.8, 0.5, 1.2], [8.8, 0.5, 18.6], [-9.8, 0.5, 18.6]];
+    spots["balcony-r1"] = [[-9.8, 0.5, 18.6], [9.2, 0.5, 18.6], [9.2, 0.5, 23.6], [-9.8, 0.5, 23.6]];
+  }
+
+  if (id === "r2") {
+    box(g, 24.8, 0.9, 47.6, 2.2, -0.45, 0.4, MAT.slabEdge);
+    box(g, 24.0, 0.12, 37.8, 2.2, 0.02, 0.4, MAT.oak, false, true);
+    box(g, 24.4, 0.12, 4.4, 2.2, 0.02, -21.2, MAT.basalt, false, true);
+    box(g, 8.2, 0.12, 4.8, 10.3, 0.02, 21.4, MAT.basalt, false, true);
+
+    wallSeg(g, -9.8, -19.0, -9.8, 23.6, 6.8);
+    wallSeg(g, 14.4, -19.0, 14.4, 23.6, 6.8);
+    sliderDoors(g, -4.0, -19.0, 14.0, -19.0, 6.2);
+    glassRail(g, -9.8, -23.4, 14.4, -23.4, 3.1);
+    addPlanterBar(g, -9.0, -22.7, 13.4, -22.7, 0);
+
+    wallSeg(g, -4.2, -19.0, -4.2, -5.0, 6.8);
+    box(g, 5.2, 0.14, 14.0, -7.0, 0.08, -12.0, MAT.wetTile, false, true);
+    wallSeg(g, -9.8, -11.5, -4.2, -11.5, 6.8);
+    wallSeg(g, -9.8, -5.0, 14.4, -5.0, 6.8);
+    addBed(g, 5.4, -12.2, 0, true);
+    rbox(g, 1.7, 6.4, 11.0, 13.3, 3.2, -12.0, MAT.oakFurn, 0.05);
+
+    wallSeg(g, 2.4, -5.0, 2.4, 6.2, 6.8);
+    wallSeg(g, -9.8, 6.2, 9.0, 6.2, 6.8);
+    addBed(g, -3.5, 0.5, 0, false);
+    rbox(g, 4.5, 6.2, 4.1, 11.75, 3.1, 2.4, MAT.oakFurn, 0.08);
+    addStair(g, 11.75, 13.8, 13, 10.2, 4.6, 6.8);
+
+    wallSeg(g, 6.2, 6.2, 6.2, 18.8, 6.8);
+    wallSeg(g, -9.8, 12.2, -2.0, 12.2, 6.8);
+    box(g, 7.8, 0.14, 5.8, -5.8, 0.08, 9.2, MAT.wetTile, false, true);
+    wallSeg(g, -9.8, 23.6, 6.2, 23.6, 6.8);
+    addBed(g, -2.2, 18.0, Math.PI / 2, true);
+    sliderDoors(g, 6.4, 18.8, 14.0, 18.8, 6.2);
+    glassRail(g, 6.2, 23.6, 14.4, 23.6, 3.1);
+    addBotanical(g, 12.4, 0, 21.8, 0.85, true);
+
+    spots["balcony-main"] = [[-9.8, 0.5, -23.4], [14.4, 0.5, -23.4], [14.4, 0.5, -19.0], [-9.8, 0.5, -19.0]];
+    spots["master-road"] = [[-9.8, 0.5, -19.0], [14.4, 0.5, -19.0], [14.4, 0.5, -5.0], [-9.8, 0.5, -5.0]];
+    spots["bedroom-mid"] = [[-9.8, 0.5, -5.0], [2.4, 0.5, -5.0], [2.4, 0.5, 6.2], [-9.8, 0.5, 6.2]];
+    spots["master-back"] = [[-9.8, 0.5, 6.2], [14.4, 0.5, 6.2], [14.4, 0.5, 23.6], [-9.8, 0.5, 23.6]];
+  }
+
+  if (id === "r3") {
+    box(g, 24.8, 0.9, 48.2, 2.2, -0.45, 0.2, MAT.slabEdge);
+    box(g, 24.2, 0.12, 14.2, 2.2, 0.02, -16.8, MAT.basalt, false, true);
+    box(g, 24.0, 0.12, 33.8, 2.2, 0.02, 7.2, MAT.oak, false, true);
+
+    glassRail(g, -9.8, -23.8, 14.4, -23.8, 3.1);
+    glassRail(g, -9.8, -23.8, -9.8, -9.5, 3.1);
+    addPlanterBar(g, -9.2, -23.0, 9.0, -23.0, 0);
+    addBotanical(g, -7.8, 0, -20.5, 1.0, true);
+    rbox(g, 2.1, 2.9, 6.4, 13.0, 1.45, -19.5, MAT.quartz, 0.06);
+    wallSeg(g, 9.2, -16.0, 14.4, -16.0, 6.8);
+    wallSeg(g, 9.2, -16.0, 9.2, -11.5, 6.8);
+    addSpiralStair(g, 11.4, -6.5, 2.4, 7.4);
+
+    wallSeg(g, -9.8, -9.5, -9.8, 24.2, 6.8);
+    wallSeg(g, 14.4, -16.0, 14.4, 24.2, 6.8);
+    sliderDoors(g, -9.4, -9.5, 2.6, -9.5, 6.2);
+    wallSeg(g, 2.8, -9.5, 2.8, 6.2, 6.8);
+    wallSeg(g, -9.8, 6.2, 9.0, 6.2, 6.8);
+    for (const tz of [-5.8, -2.6]) {
+      rbox(g, 6.0, 0.35, 2.3, -5.6, 0.3, tz, MAT.bronze, 0.08);
+      rbox(g, 0.45, 3.4, 2.3, -8.4, 1.8, tz, MAT.bronze, 0.08);
+    }
+    rbox(g, 1.7, 2.4, 7.2, 1.5, 1.2, -4.5, MAT.oakFurn, 0.05);
+
+    box(g, 15.6, 0.14, 17.6, -2.0, 0.08, 15.2, MAT.darkWall, false, true);
+    wallSeg(g, -9.8, 24.2, 14.4, 24.2, 6.8, 0.6, MAT.darkWall);
+    box(g, 11.5, 4.6, 0.25, -2.2, 3.8, 7.0, MAT.glowScreen);
+    for (const rz of [13.5, 19.2]) for (const rx of [-6.4, -2.2, 2.0]) {
+      rbox(g, 2.7, 1.15, 3.3, rx, 0.8, rz, MAT.leatherDark, 0.28);
+      rbox(g, 2.7, 2.2, 0.75, rx, 1.9, rz + 1.25, MAT.leatherDark, 0.22);
+    }
+    const lp = new THREE.PointLight(0x749edb, 5.5, 22, 1.6); lp.position.set(-2.2, 5.2, 10.5); g.add(lp);
+    rbox(g, 4.5, 6.2, 4.1, 11.75, 3.1, 2.4, MAT.oakFurn, 0.08);
+    addStair(g, 11.75, 13.8, 13, 10.2, 4.6, 6.8);
+
+    spots["open-terrace"] = [[-9.8, 0.5, -23.8], [14.4, 0.5, -23.8], [14.4, 0.5, -9.5], [-9.8, 0.5, -9.5]];
+    spots["gym"] = [[-9.8, 0.5, -9.5], [2.8, 0.5, -9.5], [2.8, 0.5, 6.2], [-9.8, 0.5, 6.2]];
+    spots["cinema"] = [[-9.8, 0.5, 6.2], [9.2, 0.5, 6.2], [9.2, 0.5, 24.2], [-9.8, 0.5, 24.2]];
+  }
+
+  if (id === "r4") {
+    box(g, 24.8, 0.9, 48.2, 2.2, -0.45, 0.2, MAT.slabEdge);
+    box(g, 24.2, 0.14, 14.2, 2.2, 0.02, -16.8, MAT.wetTile, false, true);
+    box(g, 23.0, 0.28, 34.0, 2.2, 0.15, 7.2, MAT.basalt, false, true);
+
+    glassRail(g, -9.8, -23.8, 14.4, -23.8, 3.1);
+    wallSeg(g, -9.8, -23.8, -9.8, 24.2, 3.2);
+    wallSeg(g, 14.4, -23.8, 14.4, 24.2, 3.2);
+    wallSeg(g, -9.8, 24.2, 14.4, 24.2, 3.2);
+    addPlanterBar(g, -9.2, -23.0, 13.6, -23.0, 0);
+    addPlanterBar(g, -8.8, 23.0, 13.2, 23.0, 0.2);
+
+    wallSeg(g, 6.2, -9.5, 14.2, -9.5, 7.2);
+    wallSeg(g, 6.2, -9.5, 6.2, 3.2, 7.2);
+    wallSeg(g, 6.2, 3.2, 14.2, 3.2, 7.2);
+    wallSeg(g, 14.2, -9.5, 14.2, 3.2, 7.2);
+    rbox(g, 4.6, 6.8, 4.2, 11.75, 3.4, -0.5, MAT.oakFurn, 0.08);
+    addSpiralStair(g, 8.8, -5.8, 2.2, 7.0);
+
+    const px = -2.2, pz = 9.5;
+    for (const cx of [-7.5, 3.1]) for (const cz of [2.5, 16.5]) box(g, 0.4, 7.2, 0.4, px + cx, 3.7, pz + cz, MAT.bronze);
+    box(g, 11.2, 0.3, 0.4, px - 2.2, 7.3, pz + 2.5, MAT.oakFurn);
+    box(g, 11.2, 0.3, 0.4, px - 2.2, 7.3, pz + 16.5, MAT.oakFurn);
+    for (let z = 3.2; z <= 15.8; z += 1.05) box(g, 11.2, 0.24, 0.22, px - 2.2, 7.35, pz + z, MAT.oakFurn);
+    addSofaL(g, -2.5, 12.0, 0);
+    addBotanical(g, -7.2, 0.2, 3.2, 1.15, true);
+    addBotanical(g, 9.8, 0.2, 18.8, 1.1, true);
+
+    spots["lower-terrace"] = [[-9.8, 0.5, -23.8], [14.4, 0.5, -23.8], [14.4, 0.5, -9.5], [-9.8, 0.5, -9.5]];
+    spots["sky-terrace"] = [[-9.8, 0.5, -9.5], [14.4, 0.5, -9.5], [14.4, 0.5, 24.2], [-9.8, 0.5, 24.2]];
+  }
+  return spots;
+}
+
+window.renderDollhouse = (levelId, camPos = [-64, 72, 68], target = [2.2, 1.8, 0.4]) => {
+  const spots = buildLevel(levelId);
+  mistPlane.visible = true;
+  shadowCatcher.visible = true;
+  camera.fov = 24;
+  camera.updateProjectionMatrix();
+  camera.position.set(...camPos);
+  camera.lookAt(...target);
+  gtaoPass.setSize(W, H);
+  composer.render();
+  window.__lastProjectedSpots = projectSpots(spots);
+  return window.__lastProjectedSpots;
+};
+
+window.renderPano360 = (roomId) => {
+  scene.remove(activeGroup);
+  activeGroup = new THREE.Group();
+  scene.add(activeGroup);
+  mistPlane.visible = false;
+  shadowCatcher.visible = false;
+  const g = activeGroup;
+
+  const roomCfg = {
+    shop: { w: 12, d: 18, h: 10.5, glow: 0xffe0ad, wall: MAT.wallSide, floor: MAT.oak, kind: "shop" },
+    living: { w: 16, d: 18, h: 10.2, glow: 0xffd59e, wall: MAT.wallSide, floor: MAT.oak, kind: "living" },
+    master: { w: 16, d: 15, h: 10.0, glow: 0xffcc8c, wall: MAT.wallSide, floor: MAT.oak, kind: "master" },
+    cinema: { w: 15, d: 18, h: 10.2, glow: 0x5c85c2, wall: MAT.darkWall, floor: MAT.basalt, kind: "cinema" },
+    terrace: { w: 22, d: 24, h: 12, glow: 0xffcf94, wall: MAT.wallSide, floor: MAT.basalt, kind: "terrace" },
+  }[roomId] || { w: 16, d: 18, h: 10.2, glow: 0xffd59e, wall: MAT.wallSide, floor: MAT.oak, kind: "living" };
+
+  if (roomCfg.kind !== "terrace") {
+    box(g, roomCfg.w, 0.2, roomCfg.d, 0, 0, 0, roomCfg.floor, false, true);
+    box(g, roomCfg.w, 0.4, roomCfg.d, 0, roomCfg.h, 0, MAT.wallCut, false, true);
+    box(g, roomCfg.w - 1.6, 0.12, 0.22, 0, roomCfg.h - 0.35, -roomCfg.d / 2 + 0.9, MAT.glowWarm);
+    box(g, roomCfg.w - 1.6, 0.12, 0.22, 0, roomCfg.h - 0.35, roomCfg.d / 2 - 0.9, MAT.glowWarm);
+    box(g, 0.5, roomCfg.h, roomCfg.d, -roomCfg.w / 2, roomCfg.h / 2, 0, roomCfg.wall);
+    box(g, 0.5, roomCfg.h, roomCfg.d, roomCfg.w / 2, roomCfg.h / 2, 0, roomCfg.wall);
+    box(g, roomCfg.w, roomCfg.h, 0.5, 0, roomCfg.h / 2, roomCfg.d / 2, roomCfg.wall);
+    sliderDoors(g, -roomCfg.w / 2 + 1.5, -roomCfg.d / 2, roomCfg.w / 2 - 1.5, -roomCfg.d / 2, roomCfg.h - 0.8);
+    box(g, 42, 24, 0.5, 0, 8, -roomCfg.d / 2 - 12, new THREE.MeshBasicMaterial({ color: 0x162235 }), false, false);
+    addBotanical(g, -4, 0, -roomCfg.d / 2 - 3.5, 1.0, true);
+    addBotanical(g, 4.5, 0, -roomCfg.d / 2 - 3.8, 0.9, true);
+  }
+
+  if (roomCfg.kind === "living") {
+    addSofaL(g, -2.5, 1.5, Math.PI / 2);
+    rbox(g, 0.9, 9.0, 9.2, 7.3, 4.5, 0, MAT.oakFurn, 0.05);
+    box(g, 0.16, 4.0, 6.4, 6.75, 4.4, 0, MAT.tvScreen);
+    addDining(g, -1.5, 6.5, 0);
+  } else if (roomCfg.kind === "master") {
+    addBed(g, 0, 2.2, 0, true);
+    rbox(g, 1.7, 9.0, 10, 7.0, 4.5, 0, MAT.oakFurn, 0.05);
+  } else if (roomCfg.kind === "shop") {
+    rbox(g, 7.5, 3.0, 2.3, 0, 1.5, 2.5, MAT.quartz, 0.06);
+    rbox(g, 0.8, 8.8, 12.0, -5.2, 4.4, 0, MAT.oakFurn, 0.05);
+    rbox(g, 0.8, 8.8, 12.0, 5.2, 4.4, 0, MAT.oakFurn, 0.05);
+    for (let z = -4; z <= 4; z += 2.5) box(g, 0.4, 0.2, 2.0, -4.4, 5.2, z, MAT.glowWarm);
+  } else if (roomCfg.kind === "cinema") {
+    box(g, 11.8, 5.6, 0.22, 0, 4.6, -roomCfg.d / 2 + 0.8, MAT.glowScreen);
+    for (const rz of [1.8, 5.8]) for (const rx of [-4.2, 0, 4.2]) {
+      rbox(g, 2.7, 1.15, 3.1, rx, 0.78, rz, MAT.leatherDark, 0.26);
+      rbox(g, 2.7, 2.3, 0.75, rx, 1.95, rz + 1.2, MAT.leatherDark, 0.22);
+    }
+    for (let z = -6; z <= 6; z += 2.4) {
+      box(g, 0.2, 8.4, 0.28, -7.1, 4.2, z, MAT.glowWarm);
+      box(g, 0.2, 8.4, 0.28, 7.1, 4.2, z, MAT.glowWarm);
+    }
+  } else if (roomCfg.kind === "terrace") {
+    box(g, 24, 0.3, 28, 0, 0, 0, MAT.basalt, false, true);
+    glassRail(g, -11, -12, 11, -12, 3.4);
+    glassRail(g, -11, -12, -11, 12, 3.4);
+    for (const cx of [-6, 6]) for (const cz of [-5, 5]) box(g, 0.45, 8.2, 0.45, cx, 4.1, cz, MAT.bronze);
+    for (let z = -5; z <= 5; z += 1.0) box(g, 12.6, 0.26, 0.22, 0, 8.2, z, MAT.oakFurn);
+    addSofaL(g, 0, 1.2, 0);
+    addBotanical(g, -8.5, 0, -9, 1.2, true);
+    addBotanical(g, 8.5, 0, -8.5, 1.1, true);
+  }
+
+  const ceilingLight = new THREE.PointLight(roomCfg.glow, 16, 28, 1.3);
+  ceilingLight.position.set(0, 8.0, -1);
+  g.add(ceilingLight);
+
+  const rt = new THREE.WebGLCubeRenderTarget(1024, { type: THREE.HalfFloatType, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+  const cubeCam = new THREE.CubeCamera(0.2, 120, rt);
+  cubeCam.position.set(0, 5.1, -0.8);
+  cubeCam.update(renderer, scene);
+
+  const eqScene = new THREE.Scene();
+  const eqCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const eqMat = new THREE.ShaderMaterial({
+    uniforms: { envMap: { value: rt.texture } },
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position, 1.0); }`,
+    fragmentShader: `
+      uniform samplerCube envMap;
+      varying vec2 vUv;
+      const float PI = 3.14159265359;
+      void main() {
+        float phi = (vUv.x - 0.5) * 2.0 * PI;
+        float theta = (1.0 - vUv.y) * PI;
+        vec3 dir = vec3(sin(theta) * sin(phi), cos(theta), sin(theta) * cos(phi));
+        vec4 col = textureCube(envMap, dir);
+        col.rgb = col.rgb / (col.rgb + vec3(1.0));
+        col.rgb = pow(col.rgb, vec3(1.0 / 2.2));
+        gl_FragColor = vec4(col.rgb, 1.0);
+      }
+    `,
+  });
+  eqScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), eqMat));
+  renderer.setClearColor(0x0e1117, 1);
+  renderer.render(eqScene, eqCam);
+  rt.dispose();
+  return true;
+};
+
+window.renderMainFacade = () => {
+  scene.remove(activeGroup);
+  activeGroup = new THREE.Group();
+  scene.add(activeGroup);
+  mistPlane.visible = false;
+  shadowCatcher.visible = false;
+  const g = activeGroup;
+
+  // Wet twilight Main Road foreground & recessed dark neighbors
+  const wetStreet = new THREE.MeshPhysicalMaterial({ color: 0x0f1218, roughness: 0.14, metalness: 0.28, clearcoat: 0.85 });
+  box(g, 120, 0.4, 90, 0, -0.2, -32, wetStreet, false, true);
+  const nb = new THREE.MeshStandardMaterial({ color: 0x13161d, roughness: 0.94 });
+  box(g, 24, 34, 30, -29, 17, 2, nb);
+  box(g, 24, 30, 30, 30, 15, 2, nb);
+
+  // Helper: hollow recessed architectural bay with glowing warm wood soffit & furniture inside
+  const bay = (yBase, h, zFront, zBack) => {
+    // Back warm interior wall & oak ceiling soffit
+    box(g, 24.4, h, 0.8, 2.3, yBase + h / 2, zBack, MAT.oakFurn);
+    box(g, 24.4, 0.4, zBack - zFront + 2, 2.3, yBase + h - 0.2, (zFront + zBack) / 2, MAT.walnut);
+    box(g, 24.4, 0.4, zBack - zFront + 2, 2.3, yBase + 0.2, (zFront + zBack) / 2, MAT.oak);
+    // Left & right travertine structural cheeks
+    box(g, 1.1, h, zBack - zFront + 1, -9.3, yBase + h / 2, (zFront + zBack) / 2, MAT.wallSide);
+    box(g, 1.1, h, zBack - zFront + 1, 13.9, yBase + h / 2, (zFront + zBack) / 2, MAT.wallSide);
+  };
+
+  // West 4'-7" Landscaped Garden Strip
+  box(g, 4.6, 0.25, 52, -12.35, 0.12, 0, MAT.leaf);
+  addBotanical(g, -12.3, 0.2, -22, 1.35, true);
+  addBotanical(g, -12.3, 0.2, -14, 1.05, true);
+
+  // GROUND LEVEL (y: 0..10.5) — Main-Road Otta Plinth & Twin Illuminated Shop-1 / Shop-2
+  box(g, 24.8, 0.75, 6.2, 2.3, 0.38, -23.2, MAT.slabEdge); // Otta plinth
+  bay(0.6, 9.6, -20.2, -6.0);
+  box(g, 0.8, 9.6, 15, 1.9, 5.4, -13.0, MAT.wallSide); // central pier between Shop-1 & Shop-2
+  sliderDoors(g, -8.8, -19.8, 1.4, -19.8, 9.2);
+  sliderDoors(g, 2.4, -19.8, 13.4, -19.8, 9.2);
+  for (const [sx, w] of [[-3.7, 10.2], [7.9, 10.2]]) {
+    rbox(g, 5.2, 3.0, 1.8, sx, 2.1, -13.5, MAT.quartz, 0.06);
+    for (let sy = 7.8; sy <= 9.6; sy += 0.44) box(g, w, 0.26, 0.35, sx, sy, -20.1, MAT.bronze);
+    const l = new THREE.PointLight(0xffcb82, 26, 20, 1.4); l.position.set(sx, 7.6, -15.5); g.add(l);
+  }
+  box(g, 25.2, 0.85, 7.0, 2.3, 10.4, -21.2, MAT.slabEdge);
+
+  // R+1 (y: 10.8..21.0) — Bedroom 1 Warm Window (west) + Teak Vertical Louvers over Wash (east)
+  bay(10.8, 9.8, -22.2, -10.0);
+  sliderDoors(g, -8.6, -21.6, 1.0, -21.6, 9.2);
+  box(g, 0.8, 9.8, 12, 1.4, 15.7, -16.0, MAT.wallSide);
+  for (let x = 2.4; x <= 13.2; x += 0.78) box(g, 0.16, 9.4, 0.32, x, 15.5, -22.1, MAT.walnut);
+  const l1 = new THREE.PointLight(0xffcb85, 22, 18, 1.4); l1.position.set(-3.8, 17.5, -16.5); g.add(l1);
+  box(g, 25.6, 0.85, 6.2, 2.3, 21.0, -21.6, MAT.slabEdge);
+
+  // R+2 (y: 21.4..31.6) — Full-Width 23'-7" Cantilevered Main-Road Balcony & Master Suite
+  bay(21.4, 9.8, -18.8, -6.0);
+  box(g, 25.4, 0.85, 5.8, 2.3, 21.4, -21.6, MAT.slabEdge);
+  sliderDoors(g, -8.6, -18.6, 13.2, -18.6, 9.2);
+  box(g, 25.4, 3.2, 0.12, 2.3, 23.4, -24.3, MAT.glass, false, false);
+  box(g, 25.4, 0.14, 0.18, 2.3, 25.0, -24.3, MAT.bronze);
+  addPlanterBar(g, -8.8, -23.6, 13.2, -23.6, 21.8);
+  const l2 = new THREE.PointLight(0xffcc88, 26, 22, 1.4); l2.position.set(2.3, 28.0, -14.0); g.add(l2);
+  box(g, 25.6, 0.85, 6.2, 2.3, 31.6, -21.4, MAT.slabEdge);
+
+  // R+3 (y: 32.0..42.0) — Recessed Open Sky Terrace + Deep Warm-Lit Gym Sliders
+  bay(32.0, 9.6, -9.5, 4.0);
+  sliderDoors(g, -8.6, -9.2, 13.2, -9.2, 9.0);
+  box(g, 25.0, 3.2, 0.12, 2.3, 34.0, -23.8, MAT.glass, false, false);
+  box(g, 25.0, 0.14, 0.18, 2.3, 35.6, -23.8, MAT.bronze);
+  addBotanical(g, -7.8, 32.2, -21.2, 1.0, true);
+  const l3 = new THREE.PointLight(0xffcf8f, 24, 24, 1.4); l3.position.set(2.0, 38.5, -5.0); g.add(l3);
+  box(g, 25.2, 0.85, 22, 2.3, 42.0, -13.0, MAT.slabEdge);
+
+  // R+4 TERRACE (y: 42.4..50.6) — Rooftop Pergola Pavilion & East Lift Headroom Tower
+  box(g, 24.8, 3.0, 0.12, 2.3, 44.2, -23.6, MAT.glass, false, false);
+  box(g, 24.8, 0.14, 0.18, 2.3, 45.7, -23.6, MAT.bronze);
+  box(g, 6.4, 8.6, 9.0, 11.2, 46.7, -6.5, MAT.wallSide);
+  for (const cx of [-8.0, 4.8]) box(g, 0.45, 7.2, 0.45, cx, 46.0, -9.5, MAT.bronze);
+  for (let x = -8.5; x <= 5.2; x += 0.95) box(g, 0.24, 0.32, 11.0, x, 49.6, -5.0, MAT.walnut);
+
+  mistPlane.visible = false;
+  camera.fov = 26;
+  camera.updateProjectionMatrix();
+  camera.position.set(-22, 22, -134);
+  camera.lookAt(1.5, 24, -10);
+
+  const spots3D = {
+    g:  [[-10, 0.2, -23], [14.5, 0.2, -23], [14.5, 10.5, -23], [-10, 10.5, -23]],
+    r1: [[-10, 10.8, -22.5], [14.5, 10.8, -22.5], [14.5, 21.0, -22.5], [-10, 21.0, -22.5]],
+    r2: [[-10, 21.4, -24], [14.5, 21.4, -24], [14.5, 31.6, -24], [-10, 31.6, -24]],
+    r3: [[-10, 32.0, -23.8], [14.5, 32.0, -23.8], [14.5, 42.0, -23.8], [-10, 42.0, -23.8]],
+    r4: [[-10, 42.4, -23.8], [14.5, 42.4, -23.8], [14.5, 50.8, -23.8], [-10, 50.8, -23.8]],
+  };
+  gtaoPass.setSize(W, H);
+  composer.render();
+  return projectSpots(spots3D);
+};
+
+window.__studioReady = true;
+</script>
+</body>
+</html>

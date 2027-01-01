@@ -1,0 +1,389 @@
+/* Architectural extensions: museum-quiet header links, nocturnal glow, lift transitions, RoomFocus & specs drawer */
+.top-tools {
+  justify-self: end;
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  grid-column: 3;
+  grid-row: 1;
+}
+
+.tool-link {
+  position: relative;
+  padding: 6px 0;
+  font: 500 9.5px/1 var(--sans);
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  transition: color 0.35s var(--ease);
+}
+.tool-link:after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--ink);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.45s var(--ease);
+}
+.tool-link:hover,
+.tool-link.on {
+  color: var(--ink);
+}
+.tool-link.on:after {
+  transform: scaleX(1);
+}
+
+.stage.is-plan {
+  --feather: linear-gradient(to right, transparent 0, #000 5%, #000 95%, transparent 100%),
+    linear-gradient(to bottom, transparent 0, #000 5%, #000 95%, transparent 100%);
+}
+
+.facade-glow {
+  z-index: 2;
+  mix-blend-mode: screen;
+  transition: opacity 0.4s var(--ease);
+  pointer-events: none;
+}
+
+/* Elevator-style floor glide when stepping directly between levels */
+@keyframes liftUp {
+  0% { opacity: 0; transform: translateY(5%); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes liftDown {
+  0% { opacity: 0; transform: translateY(-5%); }
+  100% { opacity: 1; transform: none; }
+}
+.planwrap.lift-up { animation: liftUp 0.55s var(--ease); }
+.planwrap.lift-down { animation: liftDown 0.55s var(--ease); }
+
+/* RoomFocus: high-craft architectural room pan & zoom inspector */
+.room-focus {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--bg);
+  cursor: grab;
+  touch-action: none;
+}
+.room-focus:active { cursor: grabbing; }
+.room-focus-stage {
+  width: 100%;
+  height: 100%;
+  transition: transform 0.24s cubic-bezier(0.22, 0.8, 0.24, 1);
+  transform-origin: center center;
+}
+.room-focus-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  user-select: none;
+}
+.room-focus-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(68% 68% at 50% 50%, transparent 42%, rgba(10, 12, 16, 0.84) 100%);
+}
+.room-focus-card {
+  position: absolute;
+  right: 24px;
+  top: 22px;
+  width: min(300px, calc(100% - 48px));
+  padding: 16px 18px;
+  background: rgba(14, 17, 23, 0.78);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  z-index: 6;
+}
+.rfc-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.rfc-tag {
+  font: 500 8.5px/1 var(--sans);
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--stone);
+}
+.rfc-toggle {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  font: 500 8.5px/1 var(--sans);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  transition: color 0.3s var(--ease), border-color 0.3s var(--ease);
+}
+.rfc-toggle:hover {
+  color: var(--ink);
+  border-color: var(--stone);
+}
+.room-focus-card h3 {
+  margin: 0 0 4px;
+  font: 400 22px/1.1 var(--serif);
+  color: var(--ink);
+}
+.rfc-size {
+  margin: 0 0 8px;
+  font: 500 10.5px/1.2 var(--sans);
+  letter-spacing: 0.14em;
+  color: var(--stone);
+}
+.rfc-note {
+  margin: 0 0 12px;
+  font: 400 12px/1.55 var(--sans);
+  color: var(--ink-2);
+}
+.rfc-zoom {
+  display: flex;
+  gap: 8px;
+}
+.rfc-zoom button {
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  font: 500 9px/1 var(--sans);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  transition: color 0.3s, border-color 0.3s;
+}
+.rfc-zoom button:hover {
+  color: var(--ink);
+  border-color: var(--stone);
+}
+
+.pano-room-rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 28px 22px 16px;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 13px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+  background: linear-gradient(to top, rgba(10, 12, 16, 0.90) 0%, rgba(10, 12, 16, 0.56) 60%, transparent 100%);
+  pointer-events: auto;
+}
+.pano-room-rail::-webkit-scrollbar {
+  display: none;
+}
+.pano-room-rail button {
+  position: relative;
+  flex: 0 0 auto;
+  padding: 6px 2px;
+  font: 500 8.5px/1 var(--sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(243, 239, 231, 0.72);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+  transition: color 0.3s;
+}
+.pano-room-rail button:after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--ink);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.4s var(--ease);
+}
+.pano-room-rail button:hover,
+.pano-room-rail button.on {
+  color: var(--ink);
+}
+.pano-room-rail button.on:after {
+  transform: scaleX(1);
+}
+
+/* Matterport-style 3D in-scene clickable doorway & floor portal tags */
+.pano-portals {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  overflow: hidden;
+}
+.pano-portal {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px 5px 5px;
+  border-radius: 999px;
+  background: rgba(14, 17, 23, 0.72);
+  border: 1px solid rgba(235, 230, 221, 0.28);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45);
+  transition: opacity 0.18s linear, border-color 0.28s var(--ease), background 0.28s var(--ease);
+  will-change: transform, opacity;
+}
+.pano-portal:hover,
+.pano-portal:focus-visible {
+  background: rgba(14, 17, 23, 0.92);
+  border-color: var(--stone);
+  outline: none;
+}
+.pp-ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(211, 198, 177, 0.18);
+  border: 1px solid var(--stone);
+  color: var(--stone);
+}
+.pano-portal.kind-up .pp-ring {
+  background: rgba(211, 198, 177, 0.26);
+  color: var(--ink);
+}
+.pano-portal:hover .pp-ring {
+  background: var(--stone);
+  color: var(--bg-deep);
+}
+.pp-label {
+  font: 500 9.5px/1 var(--sans);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+/* Instant crisp state switches (no sluggish animations) */
+.pano-canvas,
+.planwrap .fill,
+.pano-wrap,
+.stmt {
+  transition: none !important;
+  animation: none !important;
+  transform: none !important;
+}
+.pano.is-fading .pano-canvas {
+  opacity: 1;
+}
+
+.specs-drawer {
+  position: fixed;
+  right: 28px;
+  bottom: 96px;
+  width: min(460px, calc(100vw - 40px));
+  max-height: calc(100vh - 180px);
+  overflow: auto;
+  z-index: 80;
+  padding: 22px 24px;
+  background: rgba(14, 17, 23, 0.94);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+}
+.specs-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.specs-head small {
+  display: block;
+  font: 500 9px/1.4 var(--sans);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--stone);
+}
+.specs-head h3 {
+  margin: 4px 0 0;
+  font: 400 22px/1.15 var(--serif);
+  color: var(--ink);
+}
+.specs-close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--ink-2);
+  border: 1px solid var(--line);
+  transition: color 0.3s, border-color 0.3s;
+}
+.specs-close:hover {
+  color: var(--ink);
+  border-color: var(--stone);
+}
+.specs-sum {
+  font: 400 12.5px/1.6 var(--sans);
+  color: var(--ink-2);
+  margin: 0 0 8px;
+}
+.specs-core {
+  font: 500 9.5px/1.4 var(--sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin: 0 0 14px;
+}
+.specs-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.specs-card {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  background: rgba(235, 230, 221, 0.02);
+}
+.specs-card strong {
+  font: 500 10px/1.2 var(--sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.specs-card span {
+  font: 400 15px/1.2 var(--serif);
+  color: var(--stone);
+}
+.specs-card small {
+  font: 400 11px/1.4 var(--sans);
+  color: var(--ink-3);
+}
+
+@media (orientation: portrait) {
+  .top-tools {
+    display: none;
+  }
+  .pin .lb {
+    padding: 4px 6px;
+    font-size: 8.5px;
+  }
+  .pin .lb em {
+    font-size: 8.5px;
+    letter-spacing: 0.08em;
+  }
+  .pano-room-rail,
+  .room-focus-card {
+    display: none;
+  }
+}
